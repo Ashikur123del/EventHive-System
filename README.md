@@ -1,170 +1,116 @@
-# EventHive – Database Design & SQL Queries
+# EventHive: Database Design & SQL Queries
 
 **Batch 8 | Assignment 3 | PostgreSQL**
 
-## Project Overview
+## About This Project
 
-EventHive is a simple event booking database system designed using PostgreSQL. The main goal of this project is to manage users, events, and ticket bookings while maintaining proper relationships and data consistency.
+EventHive is a small event booking database built with PostgreSQL. It keeps track of users, the events they organize, and the tickets other users book for those events.
 
-In this assignment, I designed a relational database, created the required tables, established relationships using primary and foreign keys, and wrote SQL queries to generate useful reports about event bookings, available seats, and ticket revenue.
+The part I enjoyed most was making the database enforce the rules by itself, like rejecting a booking when there aren't enough seats, instead of relying on application code to do it.
 
-## Technologies Used
+## Links
+
+- **GitHub repository:** [EventHive-System](https://github.com/Ashikur123del/EventHive-System)
+- **ERD (drawSQL):** [EventHive ERD](https://drawsql.app/teams/ashik-7/diagrams/eventhive)
+- **Viva videos (Google Drive folder):** [Open folder](https://drive.google.com/drive/folders/16_okHgTljyDOVRSDHkZNLfn9WJDV_LIJ)
+
+### Viva Videos
+
+All four answers are in the Drive folder above.
+
+| Question | Topic | Link |
+|---|---|---|
+| 1 | Primary Keys | [Watch](https://drive.google.com/drive/folders/16_okHgTljyDOVRSDHkZNLfn9WJDV_LIJ) |
+| 2 | Foreign Keys | [Watch](https://drive.google.com/drive/folders/16_okHgTljyDOVRSDHkZNLfn9WJDV_LIJ) |
+| 3 | WHERE vs HAVING | [Watch](https://drive.google.com/drive/folders/16_okHgTljyDOVRSDHkZNLfn9WJDV_LIJ) |
+| 4 | INNER JOIN vs LEFT JOIN | [Watch](https://drive.google.com/drive/folders/16_okHgTljyDOVRSDHkZNLfn9WJDV_LIJ) |
+
+## Tools Used
 
 - PostgreSQL
-- SQL
-- ERD (Entity Relationship Diagram)
-- diagrams.net / draw.io
+- drawSQL (for the ERD)
 
 ## Database Structure
 
-I created three main tables:
+There are three tables. Each one has an `id` primary key plus `created_at` and `updated_at` timestamps.
 
-### 1. Users
+**users:** `id`, `name`, `email` (unique), `password` (hashed), `role` (`attendee` by default, or `organizer`)
 
-This table stores user account information.
+**events:** `id`, `title`, `description`, `category`, `date`, `location`, `total_seats`, `available_seats`, `price`, `organizer_id`
 
-- User ID
-- Name
-- Email
-- Password
-- Role (attendee / organizer)
-- Created At
-- Updated At
-
-### 2. Events
-
-This table stores event information.
-
-- Event ID
-- Title
-- Description
-- Category
-- Event Date
-- Location
-- Total Seats
-- Available Seats
-- Ticket Price
-- Organizer ID
-- Created At
-- Updated At
-
-### 3. Bookings
-
-This table stores ticket booking information.
-
-- Booking ID
-- Event ID
-- Attendee ID
-- Tickets Booked
-- Total Price
-- Booking Status
-- Created At
-- Updated At
+**bookings:** `id`, `event_id`, `attendee_id`, `tickets_booked`, `total_price`, `status` (`confirmed` by default, or `cancelled`)
 
 ## Relationships
 
-I established the following relationships between the tables:
+- One user can organize many events (`events.organizer_id` → `users.id`). Each event has exactly one organizer.
+- One user can make many bookings (`bookings.attendee_id` → `users.id`). Each booking belongs to one user.
+- One event can receive many bookings (`bookings.event_id` → `events.id`). Each booking is for one event.
+- Attendance is many-to-many: a user can attend many events, and an event can have many attendees. This is handled through the `bookings` table.
 
-- One user can organize multiple events.
-- One user can make multiple bookings.
-- One event can have multiple bookings.
-- Users and events have a many-to-many relationship through the bookings table.
+## Business Rules
 
-## Business Rules Implemented
+These are enforced with constraints and triggers in PostgreSQL:
 
-- Email addresses must be unique.
-- User roles are limited to `attendee` and `organizer`.
-- Every event must belong to an organizer.
-- Event capacity must be positive.
-- Available seats cannot be negative or exceed total seats.
-- Ticket prices cannot be negative.
-- Every booking must contain at least one ticket.
-- Booking status can only be `confirmed` or `cancelled`.
-- Confirmed bookings reduce available seats.
-- Cancelled bookings restore available seats.
-- Cancelled booking records remain in the database.
-- Booking totals preserve the ticket price at the time of booking.
-- The `updated_at` field is refreshed whenever a record changes.
+- Emails must be unique.
+- Role can only be `attendee` or `organizer`.
+- Event capacity must be positive, and available seats must stay between 0 and total seats.
+- A new event starts with all its seats available.
+- Ticket price can be 0 but never negative.
+- A booking needs at least 1 ticket, and status can only be `confirmed` or `cancelled`.
+- A booking is rejected if there aren't enough seats.
+- A confirmed booking reduces available seats.
+- Cancelling a booking gives the seats back, and the record stays in the booking history.
+- An organizer cannot book tickets for their own event.
+- `total_price` is calculated as tickets × the event price at booking time, so later price changes don't affect old bookings.
+- `updated_at` refreshes automatically whenever a row changes.
 
 ## SQL Queries
 
-I prepared four SQL reports as required by the assignment.
+All four queries are in `queries.sql`.
 
-### Query 1: Booking History
+1. **Booking history:** `INNER JOIN` across bookings, users and events. Cancelled bookings are included, ordered by booking ID.
+2. **Events with no booking history:** `NOT EXISTS`. I don't filter on status, because an event with only cancelled bookings still has booking history.
+3. **Available tech events:** `WHERE`, `AND` and `ORDER BY`, using the fixed cutoff `2027-02-01 09:00:00+06`.
+4. **Ticket sales and revenue:** `WHERE`, `GROUP BY`, `HAVING`, `COUNT` and `SUM`. Only confirmed bookings count, and only events with more than two of them appear. Sorted by revenue (highest first), then event ID.
 
-Used `INNER JOIN` to retrieve booking information along with attendee names and event titles.
+## Problems I Ran Into
 
-### Query 2: Events with No Booking History
+**1. Keeping available seats correct.**
+Seats had to go down on a confirmed booking, come back on a cancellation, and the booking had to fail if there weren't enough. I solved this with PostgreSQL functions and triggers on the `bookings` table.
 
-Used `NOT EXISTS` to find events that have never received any booking, including the distinction between no booking history and cancelled bookings.
+**2. Cancelled bookings.**
+They must stay in the history but not count toward sales or revenue. I kept the rows and filtered with `status = 'confirmed'` in the sales query.
 
-### Query 3: Available Tech Events
+**3. Keeping the original price.**
+If an event's price changes later, old totals shouldn't change. The total is calculated once when the booking is created and stored in `bookings`.
 
-Used `WHERE`, `AND`, and `ORDER BY` to find upcoming tech events with available seats after the specified date and time.
+**4. Events that were never booked.**
+An event with only cancelled bookings is not "never booked". `NOT EXISTS` checks for any booking row regardless of status, which handles this.
 
-### Query 4: Ticket Sales and Revenue
+**5. Revenue per event.**
+Two events can share a title, so I grouped by both `e.id` and `e.title` to keep them separate.
 
-Used `WHERE`, `GROUP BY`, `HAVING`, `COUNT`, and `SUM` to calculate confirmed bookings, tickets sold, and revenue for qualifying events.
+## How to Run
 
-## Challenges Faced and Solutions
-
-### 1. Maintaining Available Seats
-
-**Problem:** I needed to ensure that available seats decrease when a booking is confirmed and increase when a booking is cancelled. I also needed to prevent bookings when there are not enough seats.
-
-**Solution:** I used PostgreSQL functions and triggers to manage seat availability and validate booking operations.
-
-### 2. Handling Cancelled Bookings
-
-**Problem:** Cancelled bookings should remain in booking history, but they must not contribute to ticket sales or revenue.
-
-**Solution:** I kept cancelled bookings in the database and used a status condition to exclude them from sales and revenue calculations.
-
-### 3. Preserving Original Booking Price
-
-**Problem:** If an event's ticket price changes later, previous booking totals should not change.
-
-**Solution:** I stored the calculated total price directly in the bookings table when a booking was created.
-
-### 4. Finding Events Without Booking History
-
-**Problem:** An event with cancelled bookings should not be treated as an event that never received a booking.
-
-**Solution:** I used `NOT EXISTS` to check whether any booking record exists for an event, regardless of its current status.
-
-### 5. Calculating Revenue Correctly
-
-**Problem:** Cancelled bookings should not affect revenue, and events with the same title must be reported separately.
-
-**Solution:** I filtered confirmed bookings and grouped the results using both event ID and title.
-
-## Project Learning Outcomes
-
-Through this assignment, I improved my understanding of:
-
-- Relational database design.
-- Primary keys and foreign keys.
-- One-to-many and many-to-many relationships.
-- PostgreSQL constraints and data validation.
-- SQL JOIN operations.
-- Subqueries and `NOT EXISTS`.
-- Aggregate functions such as `COUNT()` and `SUM()`.
-- `GROUP BY` and `HAVING`.
-- PostgreSQL functions and triggers.
-- Database consistency and business rules.
+1. Create the database: `CREATE DATABASE eventhive;` and connect to it.
+2. Run `schema.sql` to create the tables and triggers and insert the sample data (10 rows per table).
+3. Run `queries.sql` to see the four reports.
 
 ## Project Files
 
 ```text
-B8A3-EventHive/
+EventHive-System/
 ├── queries.sql
 └── README.md
 ```
 
-## Conclusion
+## What I Learned
 
-This assignment helped me understand how to design a relational database and apply SQL concepts to real-world business requirements.
+- Designing tables and relationships with primary and foreign keys
+- Using constraints and triggers to protect data
+- The difference between `INNER JOIN` and `LEFT JOIN`, and between `WHERE` and `HAVING`
+- Using `NOT EXISTS`, `COUNT`, `SUM` and `GROUP BY` for real reports
 
-I learned that database design is not only about creating tables. It is also about maintaining data integrity, handling relationships correctly, and making sure business rules are followed even when the data changes.
+Before this assignment I thought database design was just making tables. Now I see that most of the work is making sure the data stays correct even when it changes.
 
-**Thank you!**  
+Thank you!
