@@ -46,3 +46,20 @@ ORDER BY date ASC, id ASC;
 
 
 -- I sorted the events by revenue in descending order (highest to lowest). If two events have the same revenue, I sorted them by event ID in ascending order (smallest to largest).
+-- Requirement :- 4
+SELECT
+  e.id AS event_id,
+  e.title,
+  COUNT(b.id) AS confirmed_bookings,
+  SUM(b.tickets_booked) AS tickets_sold,
+  SUM(b.total_price) AS revenue
+FROM events e
+JOIN bookings b ON b.event_id = e.id
+WHERE b.status = 'confirmed'
+GROUP BY e.id, e.title
+HAVING COUNT(b.id) > 2
+ORDER BY revenue DESC, event_id ASC;
+
+
+
+
