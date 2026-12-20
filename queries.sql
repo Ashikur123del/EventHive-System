@@ -13,3 +13,18 @@ INNER JOIN events e ON e.id = b.event_id
 ORDER BY b.id ASC;
 
 
+
+--I found the IDs of events that have never been booked and sorted them in ascending order.
+
+SELECT
+  e.id AS event_id,
+  e.title,
+  e.category
+FROM events e
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM bookings b
+  WHERE b.event_id = e.id
+)
+ORDER BY e.id ASC;
+
